@@ -44,8 +44,16 @@
   .gem.pop svg{transform:scale(0) rotate(40deg);opacity:0}
   .gem.born svg{animation:born .35s ease}
   @keyframes born{0%{transform:scale(1.8);opacity:0}100%{transform:scale(1);opacity:1}}
-  .gem.hint svg{animation:hint .5s ease-in-out 4 alternate}
-  @keyframes hint{to{transform:scale(1.18) rotate(-8deg)}}
+  .gem.hint{z-index:5}
+  .gem.hint::after{content:"";position:absolute;inset:3%;border-radius:12px;z-index:-1;pointer-events:none;
+    background:radial-gradient(closest-side,#fff8 0%,#ffd36e66 55%,transparent 100%);
+    border:2px solid #ffe08a;box-shadow:0 0 16px #ffd36e,0 0 4px #fff,inset 0 0 12px #ffd36e99;
+    animation:hintGlow .6s ease-in-out infinite alternate}
+  @keyframes hintGlow{from{opacity:.35;scale:.9}to{opacity:1;scale:1.05}}
+  .gem.hint svg{animation:hintNudge .6s ease-in-out infinite alternate}
+  .gem.flame.hint svg{animation:hintNudge .6s ease-in-out infinite alternate,flame .9s ease-in-out infinite alternate}
+  .gem.star.hint svg{animation:hintNudge .6s ease-in-out infinite alternate,spin 3s linear infinite}
+  @keyframes hintNudge{to{translate:calc(var(--hx,0)*16%) calc(var(--hy,0)*16%);scale:1.14}}
   .gem.flame svg{animation:flame .9s ease-in-out infinite alternate}
   @keyframes flame{from{filter:drop-shadow(0 0 4px #ff9a2e) drop-shadow(0 0 2px #ffd36e)}to{filter:drop-shadow(0 0 12px #ff5a1e) drop-shadow(0 0 5px #ffe08a)}}
   .gem.star svg{animation:spin 3s linear infinite}
@@ -84,7 +92,7 @@
 </svg>
 
 <h1>GEMZ FOREVER</h1>
-<div id="ver" style="position:absolute;right:10px;top:max(env(safe-area-inset-top),8px);font-size:10px;opacity:.35">v11</div>
+<div id="ver" style="position:absolute;right:10px;top:max(env(safe-area-inset-top),8px);font-size:10px;opacity:.35">v12</div>
 <div class="hud">
   <div class="stat"><small>Score</small><b id="score">0</b></div>
   <div class="stat" style="align-items:center"><small>Level</small><b id="level">1</b></div>
@@ -517,13 +525,19 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 
 // ---------- Hint / idle ----------
 let idleTimer = null, hinted = [];
-function clearHint() { hinted.forEach(g => g.el.classList.remove('hint')); hinted = []; }
+function clearHint() { hinted.forEach(g => { g.el.classList.remove('hint'); g.el.style.removeProperty('--hx'); g.el.style.removeProperty('--hy'); }); hinted = []; }
 function showHint() {
   if (busy) return;
   clearHint();
   const mv = findMove(); if (!mv) return;
   hinted = mv.map(([r, c]) => grid[r][c]);
-  hinted.forEach(g => { g.el.classList.remove('hint'); void g.el.offsetWidth; g.el.classList.add('hint'); });
+  // Each gem leans toward the other, so the player sees which way to swap.
+  const [[r1, c1], [r2, c2]] = mv;
+  hinted.forEach((g, i) => {
+    const s = i ? -1 : 1;
+    g.el.style.setProperty('--hx', s * (c2 - c1)); g.el.style.setProperty('--hy', s * (r2 - r1));
+    g.el.classList.remove('hint'); void g.el.offsetWidth; g.el.classList.add('hint');
+  });
 }
 function resetIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(showHint, 12000); }
 
