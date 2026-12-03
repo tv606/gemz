@@ -34,8 +34,22 @@
     background-color:#1b1036;
     background-image:conic-gradient(#ffffff0d 25%,transparent 0 50%,#ffffff0d 0 75%,transparent 0);
     background-size:40% 25%;box-shadow:0 10px 30px #000a,0 0 0 2px #ffffff22}
-  #board.shake{animation:shake .3s}
-  @keyframes shake{20%{translate:-5px 3px}40%{translate:4px -3px}60%{translate:-3px -2px}80%{translate:2px 3px}}
+  #board.shake{animation:shake var(--qd,.3s)}
+  @keyframes shake{
+    12%{translate:calc(var(--q,1)*-5px) calc(var(--q,1)*3px);rotate:calc(var(--q,1)*-.4deg)}
+    28%{translate:calc(var(--q,1)*4px) calc(var(--q,1)*-3px);rotate:calc(var(--q,1)*.4deg)}
+    45%{translate:calc(var(--q,1)*-3px) calc(var(--q,1)*-2px);rotate:calc(var(--q,1)*-.25deg)}
+    62%{translate:calc(var(--q,1)*3px) calc(var(--q,1)*2px);rotate:calc(var(--q,1)*.2deg)}
+    80%{translate:calc(var(--q,1)*-1.5px) calc(var(--q,1)*1px);rotate:0deg}}
+  /* Gems wobble on their own during big hits; on the svg, so the gem's position transform is untouched. */
+  .gem.jiggle svg{animation:jiggle var(--jd,.4s) ease-in-out}
+  .gem.jiggle.flame svg{animation:jiggle var(--jd,.4s) ease-in-out,flame .9s ease-in-out infinite alternate}
+  .gem.jiggle.star svg{animation:jiggle var(--jd,.4s) ease-in-out,spin 3s linear infinite}
+  @keyframes jiggle{
+    20%{rotate:calc(var(--j,1)*-9deg);translate:0 calc(var(--j,1)*-2px)}
+    45%{rotate:calc(var(--j,1)*7deg)}
+    70%{rotate:calc(var(--j,1)*-4deg);translate:0 calc(var(--j,1)*1px)}
+    100%{rotate:0deg;translate:0 0}}
   .gem{position:absolute;left:0;top:0;width:20%;height:12.5%;transition-property:transform;transition-duration:.25s;
     transition-timing-function:cubic-bezier(.45,0,.9,.6);will-change:transform}
   .gem svg{width:100%;height:100%;padding:9%;display:block;transition:transform .2s ease,opacity .22s ease;filter:drop-shadow(0 3px 3px #0007)}
@@ -92,7 +106,7 @@
 </svg>
 
 <h1>GEMZ FOREVER</h1>
-<div id="ver" style="position:absolute;right:10px;top:max(env(safe-area-inset-top),8px);font-size:10px;opacity:.35">v12</div>
+<div id="ver" style="position:absolute;right:10px;top:max(env(safe-area-inset-top),8px);font-size:10px;opacity:.35">v14</div>
 <div class="hud">
   <div class="stat"><small>Score</small><b id="score">0</b></div>
   <div class="stat" style="align-items:center"><small>Level</small><b id="level">1</b></div>
@@ -118,6 +132,19 @@ const SHAPES = [
   '<polygon points="50,8 95,88 5,88" SHAPE/>',
   '<polygon points="50,3 63,37 97,50 63,63 50,97 37,63 3,50 37,37" SHAPE/>'
 ];
+// Shine per shape: [cx, cy, rx, ry, angle], placed on the upper-left face and lying along its edge.
+const SHINE = [
+  [34, 30, 13, 7, -35],   // square
+  [35, 30, 13, 7, -30],   // hexagon
+  [41, 37, 12, 6, -46],   // diamond
+  [34, 29, 13, 7, -40],   // octagon
+  [35, 31, 13, 7, -35],   // circle
+  [40, 47, 12, 5.5, -60], // triangle
+  [47, 24, 8, 3, -69]     // star: on the top arm
+];
+// Clip each shine to a slightly shrunken copy of its gem, so it never spills past the outline.
+document.querySelector('svg defs').insertAdjacentHTML('beforeend', SHAPES.map((sh, t) =>
+  `<clipPath id="clip${t}">${sh.replace('SHAPE', 'transform="translate(50 50) scale(.92) translate(-50 -50)"')}</clipPath>`).join(''));
 function gemSVG(t, s) {
   if (s === 2) {
     return `<svg viewBox="0 0 100 100"><polygon points="50,2 61,36 97,36 68,58 79,94 50,72 21,94 32,58 3,36 39,36"
@@ -127,7 +154,9 @@ function gemSVG(t, s) {
   const sh = SHAPES[t];
   const base = sh.replace('SHAPE', `fill="url(#g${t})" stroke="#0005" stroke-width="2.5" stroke-linejoin="round"`);
   const facet = sh.replace('SHAPE', `fill="#fff" opacity=".2" transform="translate(50 50) scale(.55) translate(-50 -50)"`);
-  return `<svg viewBox="0 0 100 100">${base}${facet}<ellipse cx="36" cy="30" rx="14" ry="8" fill="#fff" opacity=".55" transform="rotate(-30 36 30)"/></svg>`;
+  const [cx, cy, rx, ry, rot] = SHINE[t];
+  return `<svg viewBox="0 0 100 100">${base}${facet}<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".55"
+    transform="rotate(${rot} ${cx} ${cy})" clip-path="url(#clip${t})"/></svg>`;
 }
 
 const boardEl = document.getElementById('board'), wrapEl = document.getElementById('wrap');
@@ -230,6 +259,17 @@ const sfx = {
   rainbow(){ [0, 1, 2, 3, 4, 5, 6, 7, 8].forEach((n, k) => tone(note(n + 2), { at: k * .045, dur: .7, vol: .06 })); whoosh(0, .7, .07, 600, 4000); },
   level()  { [0, 2, 4, 5, 7, 10].forEach((n, k) => tone(note(n), { at: k * .09, dur: 1.1, vol: .09 })); }
 };
+// Screen quake: 1 = 4-match / small combo, 2 = 5-match, blast or x3 combo, 3 = rainbow, x5 combo or huge clear.
+function quake(q) {
+  boardEl.style.setProperty('--q', q); boardEl.style.setProperty('--qd', (.25 + q * .12) + 's');
+  boardEl.classList.remove('shake'); void boardEl.offsetWidth; boardEl.classList.add('shake');
+  for (const row of grid) for (const g of row) {
+    if (!g || g.el.classList.contains('pop')) continue;
+    g.el.style.setProperty('--j', ((Math.random() < .5 ? -1 : 1) * (.5 + q * .35)).toFixed(2));
+    g.el.style.setProperty('--jd', (.3 + q * .08 + Math.random() * .12).toFixed(2) + 's');
+    g.el.classList.remove('jiggle'); void g.el.offsetWidth; g.el.classList.add('jiggle');
+  }
+}
 function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
 // ---------- Gems ----------
@@ -367,7 +407,13 @@ async function clearCells(set, spawns) {
     b.style.left = ((c - 1) / COLS * 100) + '%'; b.style.top = ((r - 1) / ROWS * 100) + '%';
     boardEl.appendChild(b); setTimeout(() => b.remove(), 420);
   }
-  if (blasts.length) { boardEl.classList.remove('shake'); void boardEl.offsetWidth; boardEl.classList.add('shake'); sfx.boom(); buzz(40); }
+  let q = 0;
+  for (const sp of spawns.values()) q = Math.max(q, sp.s);   // 1: 4-match or L/T, 2: 5-match
+  if (combo >= 2) q = Math.max(q, 1);
+  if (combo >= 3 || blasts.length || toClear.size >= 9) q = Math.max(q, 2);
+  if (combo >= 5 || toClear.size >= 14) q = 3;
+  if (q) quake(q);
+  if (blasts.length) { sfx.boom(); buzz(40); }
   const pts = toClear.size * 10 * combo + blasts.length * 50 + (toClear.size >= 10 ? 100 : 0);
   score += pts;
   floatText('+' + pts + (combo > 1 ? `  x${combo}` : ''), sr / toClear.size, sc / toClear.size);
@@ -462,7 +508,7 @@ async function trySwap(a, b) {
       grid[sp[0]][sp[1]].fired = true;
       for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (grid[r][c].t === og.t) set.add(key(r, c));
     }
-    banner('Rainbow!'); buzz(60); sfx.rainbow();
+    banner('Rainbow!'); buzz(60); sfx.rainbow(); quake(3);
     combo = 1;
     await clearCells(set, new Map());
     await gravity();
